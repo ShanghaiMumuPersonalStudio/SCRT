@@ -1,31 +1,490 @@
 @echo off
-color 0A&&mode con COLS=120 LINES=50
 setlocal enabledelayedexpansion
-chcp 936
+chcp 936 >nul
+set "self_path=%~s0"
+set "self_name=%~n0%"
+set "self_ext=%~x0"
+rem 命令行支持：参数解析
+set "ARG_HELP=F"
+set "ARG_SET=F"
+set "ARG_START=F"
+set "ARG_UNINSTALL=F"
+set "ARG_NET=F"
+set "ARG_CLEAN=F"
+set "ARG_REPAIR=F"
+set "ARG_SILENT="
+set "ARG_RECOVERY="
+set "ARG_ADVANCE="
+set "ARG_CC="
+set "ARG_AUTORUN="
+set "ARG_SFC="
+set "ARG_MRT="
+set "ARG_RUNDIR="
+set "ARG_RUNDIR_SET=F"
+set "ARG_ERR="
+rem 值选项的错误标志
+set "ERR_RUNDIR=F"
+:scrt_arg_loop
+if "%~1"=="" goto :scrt_arg_done
+set "a=%~1"
+if /i "!a!"=="--help" goto :scrt_arg_help
+if /i "!a!"=="-h" goto :scrt_arg_help
+if /i "!a!"=="--set" goto :scrt_arg_set
+if /i "!a!"=="--net" goto :scrt_arg_net
+if /i "!a!"=="-n" goto :scrt_arg_net
+if /i "!a!"=="--clean" goto :scrt_arg_clean
+if /i "!a!"=="-c" goto :scrt_arg_clean
+if /i "!a!"=="--repair" goto :scrt_arg_repair
+if /i "!a!"=="-r" goto :scrt_arg_repair
+if /i "!a!"=="--start" goto :scrt_arg_start
+if /i "!a!"=="--uninstall" goto :scrt_arg_uninstall
+if /i "!a!"=="--run-dir" goto :scrt_arg_rundir
+if /i "!a!"=="-d" goto :scrt_arg_rundir
+if /i "!a!"=="--clean-cfg" goto :scrt_arg_cc
+if /i "!a!"=="-cc" goto :scrt_arg_cc
+if /i "!a!"=="--auto-run" goto :scrt_arg_autorun
+if /i "!a!"=="-a" goto :scrt_arg_autorun
+if /i "!a!"=="--slient" goto :scrt_arg_silent
+if /i "!a!"=="--silent" goto :scrt_arg_silent
+if /i "!a!"=="-s" goto :scrt_arg_silent
+if /i "!a!"=="--recovery" goto :scrt_arg_recovery
+if /i "!a!"=="-rc" goto :scrt_arg_recovery
+if /i "!a!"=="--advance" goto :scrt_arg_advance
+if /i "!a!"=="-adv" goto :scrt_arg_advance
+set "ARG_ERR=未知选项（!a!）"
+goto :scrt_arg_fail
+:scrt_arg_help
+set "ARG_HELP=T"
+shift
+goto :scrt_arg_loop
+:scrt_arg_set
+set "ARG_SET=T"
+shift
+goto :scrt_arg_loop
+:scrt_arg_net
+set "ARG_NET=T"
+shift
+goto :scrt_arg_loop
+:scrt_arg_clean
+set "ARG_CLEAN=T"
+shift
+goto :scrt_arg_loop
+:scrt_arg_repair
+set "ARG_REPAIR=T"
+shift
+goto :scrt_arg_loop
+:scrt_arg_start
+set "ARG_START=T"
+shift
+goto :scrt_arg_loop
+:scrt_arg_uninstall
+set "ARG_UNINSTALL=T"
+shift
+goto :scrt_arg_loop
+:scrt_arg_rundir
+shift
+set "next=%~1"
+if "!next!"=="" (
+    set "ERR_RUNDIR=T"
+    goto :scrt_arg_loop
+)
+set "ARG_RUNDIR=!next!"
+set "bs=\"
+:scrt_arg_rundir_trim
+if "!ARG_RUNDIR:~-1!"=="!bs!" (
+    set "ARG_RUNDIR=!ARG_RUNDIR:~0,-1!"
+    goto :scrt_arg_rundir_trim
+)
+set "ARG_RUNDIR_SET=T"
+shift
+goto :scrt_arg_loop
+:scrt_arg_cc
+set "v="
+set "next=%~2"
+if /i "!next!"=="enable" (
+    set "v=T"
+    shift
+) else if /i "!next!"=="disable" (
+    set "v=F"
+    shift
+) else (
+    set "v=T"
+)
+set "ARG_CC=!v!"
+shift
+goto :scrt_arg_loop
+:scrt_arg_autorun
+set "v="
+set "next=%~2"
+if /i "!next!"=="enable" (
+    set "v=T"
+    shift
+) else if /i "!next!"=="disable" (
+    set "v=F"
+    shift
+) else (
+    set "v=T"
+)
+set "ARG_AUTORUN=!v!"
+shift
+goto :scrt_arg_loop
+:scrt_arg_silent
+set "v=on"
+set "next=%~2"
+if /i "!next!"=="enable" (
+    set "v=T"
+    shift
+) else if /i "!next!"=="disable" (
+    set "v=F"
+    shift
+)
+set "ARG_SILENT=!v!"
+shift
+goto :scrt_arg_loop
+:scrt_arg_recovery
+set "v=on"
+set "next=%~2"
+if /i "!next!"=="enable" (
+    set "v=T"
+    shift
+) else if /i "!next!"=="disable" (
+    set "v=F"
+    shift
+)
+set "ARG_RECOVERY=!v!"
+shift
+goto :scrt_arg_loop
+:scrt_arg_advance
+set "v=on"
+set "next=%~2"
+if /i "!next!"=="enable" (
+    set "v=T"
+    shift
+) else if /i "!next!"=="disable" (
+    set "v=F"
+    shift
+)
+set "ARG_ADVANCE=!v!"
+shift
+goto :scrt_arg_loop
+:scrt_arg_done
+rem 参数合法性校验
+if "!ERR_RUNDIR!"=="T" set "ARG_ERR=--run-dir 或 -d 缺少路径参数"
+if defined ARG_ERR goto :scrt_arg_fail
+if "!ARG_SET!"=="T" goto :scrt_val_setmode
+if not defined ARG_CC goto :scrt_val_nocc
+set "ARG_ERR=--clean-cfg 或 -cc 必须和 --set 一起使用"
+goto :scrt_arg_fail
+:scrt_val_nocc
+if not defined ARG_AUTORUN goto :scrt_val_noauto
+set "ARG_ERR=--auto-run 或 -a 必须和 --set 一起使用"
+goto :scrt_arg_fail
+:scrt_val_noauto
+if not "!ARG_RUNDIR_SET!"=="T" goto :scrt_val_nodir
+set "ARG_ERR=--run-dir 或 -d 必须和 --set 一起使用"
+goto :scrt_arg_fail
+:scrt_val_nodir
+rem 单次运行选项不接受 enable|disable 参数
+if not defined ARG_SILENT goto :scrt_val_sil2
+if "!ARG_SILENT!"=="on" goto :scrt_val_sil2
+set "ARG_ERR=--silent 或 -s 的 enable|disable 参数必须和 --set 一起使用"
+goto :scrt_arg_fail
+:scrt_val_sil2
+if not defined ARG_RECOVERY goto :scrt_val_rec2
+if "!ARG_RECOVERY!"=="on" goto :scrt_val_rec2
+set "ARG_ERR=--recovery 或 -rc 的 enable|disable 参数必须和 --set 一起使用"
+goto :scrt_arg_fail
+:scrt_val_rec2
+if not defined ARG_ADVANCE goto :scrt_val_prep
+if "!ARG_ADVANCE!"=="on" goto :scrt_val_prep
+set "ARG_ERR=--advance 或 -adv 的 enable|disable 参数必须和 --set 一起使用"
+goto :scrt_arg_fail
+:scrt_val_setmode
+rem --set 与运行部分、初始化、卸载互斥
+if "!ARG_START!"=="T" set "ARG_ERR=--set 不能和 --start 一起使用"
+if "!ARG_UNINSTALL!"=="T" set "ARG_ERR=--set 不能和 --uninstall 一起使用"
+if "!ARG_NET!"=="T" set "ARG_ERR=--set 不能和 --net 一起使用"
+if "!ARG_CLEAN!"=="T" set "ARG_ERR=--set 不能和 --clean 一起使用"
+if "!ARG_REPAIR!"=="T" set "ARG_ERR=--set 不能和 --repair 一起使用"
+if defined ARG_ERR goto :scrt_arg_fail
+:scrt_val_prep
+rem 命令行调用判断
+set "CLI_MODE=F"
+if "!ARG_HELP!"=="T" set "CLI_MODE=T"
+if "!ARG_SET!"=="T" set "CLI_MODE=T"
+if "!ARG_START!"=="T" set "CLI_MODE=T"
+if "!ARG_UNINSTALL!"=="T" set "CLI_MODE=T"
+if "!ARG_NET!"=="T" set "CLI_MODE=T"
+if "!ARG_CLEAN!"=="T" set "CLI_MODE=T"
+if "!ARG_REPAIR!"=="T" set "CLI_MODE=T"
+if "!ARG_HELP!"=="T" goto :scrt_help
+goto :scrt_main_begin
+:scrt_arg_fail
+echo ERROR:命令行参数错误：!ARG_ERR!
+echo 使用 --help 或 -h 查看可用选项。
+endlocal
+exit /b 1
+rem 命令行调用
+:scrt_cli_dispatch
+if not "!CLI_MODE!"=="T" exit /b 0
+if "!ARG_HELP!"=="T" goto :scrt_help
+if "!ARG_UNINSTALL!"=="T" goto :scrt_uninstall
+if "!ARG_START!"=="T" goto :scrt_start
+if "!ARG_SET!"=="T" goto :scrt_set
+rem 运行部分：用跳过标志选择要执行的部分，然后进入运行部分起始位置
+set "start=%time%"
+set "SKIP_NET=T"
+set "SKIP_CLEAN=T"
+set "SKIP_REPAIR=T"
+if "!ARG_NET!"=="T" set "SKIP_NET=F"
+if "!ARG_CLEAN!"=="T" set "SKIP_CLEAN=F"
+if "!ARG_REPAIR!"=="T" set "SKIP_REPAIR=F"
+if "!ARG_SILENT!"=="on" set "auto=T"
+if "!ARG_RECOVERY!"=="on" set "sfcs=T"
+if "!ARG_ADVANCE!"=="on" set "sfcs=T"
+if "!ARG_ADVANCE!"=="on" set "mrts=T"
+if "!ARG_REPAIR!"=="T" set "sfcs=T"
+if "!ARG_REPAIR!"=="T" if not "!ARG_ADVANCE!"=="on" set "mrts=F"
+goto :scrt_run_parts
+rem 控制台帮助
+:scrt_help
+cls
+echo ========================================================================================================================
+echo  系统清理诊断程序[版本 8.6.0.0 正式版] 命令行帮助
+echo ========================================================================================================================
+echo 用法：%self_name%%self_ext% [选项]
+echo.
+echo 【帮助选项】
+echo   -h,  --help                         仅显示本帮助信息并立即退出
+echo.
+echo 【设置选项】必须带 --set，未指定的设置项会自动设为禁用
+echo        --advance [enable^|disable]    设置增强模式（通过 mrt 删除可疑文件，需恢复模式开启）
+echo   -a,  --auto-run [enable^|disable]   设置自动运行（禁用时同时删除计划任务 SCRT）
+echo   -cc, --clean-cfg [enable^|disable]  设置清理配置（cleanmgr 配置 5）
+echo   -rc, --recovery [enable^|disable]   设置恢复模式（每次运行自动修复系统文件）
+echo   -d,  --run-dir ^<路径^>              设置运行目录；--run-dir default 恢复默认目录
+echo        --set                          进入设置模式
+echo   -s,  --silent [enable^|disable]     设置静默模式（无延时、无 ping 测试）
+echo.
+echo 【运行选项】可组合使用，只执行选中的部分
+echo   -c,  --clean                        仅执行清理部分
+echo   -n,  --net                          仅执行网络连通性测试部分
+echo   -r,  --repair                       仅执行修复部分（默认开启恢复模式，忽略设置中的恢复模式）
+echo.
+echo 【单次运行模式选项】仅对本次运行生效，不得与 --set 同时使用
+echo        --advance                      本次运行强制开启增强模式
+echo   -rc, --recovery                     本次运行强制开启恢复模式
+echo   -s,  --silent                       本次运行强制开启静默模式
+echo.
+echo 【初始化选项】
+echo        --start                        创建运行目录及必要文件（不清除现有设置）
+echo.
+echo 【卸载选项】
+echo        --uninstall                    部署并执行卸载程序 uninstall.bat
+echo.
+echo 示例：
+echo   %self_name%%self_ext% --set -d D:\SCRT -cc enable -s disable -a enable
+echo   %self_name%%self_ext% --net --silent
+echo   %self_name%%self_ext% -r --advance
+echo ========================================================================================================================
+endlocal
+exit /b 0
+rem 设置模式
+:scrt_set
+echo ECHO:正在应用命令行设置……
+rem 1. 运行目录
+if not "!ARG_RUNDIR_SET!"=="T" goto :scrt_set_dir_done
+if /i "!ARG_RUNDIR!"=="default" goto :scrt_set_dir_default
+pushd "!ARG_RUNDIR!" 2>nul
+if errorlevel 1 goto :scrt_set_dir_missing
+popd
+if not exist "!ARG_RUNDIR!\SCRT" md "!ARG_RUNDIR!\SCRT"
+reg add "HKLM\SOFTWARE\SCRT" /f >nul
+reg add "HKLM\SOFTWARE\SCRT" /v "home" /t REG_SZ /d "!ARG_RUNDIR!\SCRT" /f >nul
+set "home=!ARG_RUNDIR!\SCRT\"
+echo 运行目录已设置为：!home!
+goto :scrt_set_dir_done
+:scrt_set_dir_default
+reg delete "HKLM\SOFTWARE\SCRT" /v "home" /f >nul 2>nul
+set "home=%systemdrive%\SCRT\"
+echo 运行目录已恢复默认：!home!
+goto :scrt_set_dir_done
+:scrt_set_dir_missing
+echo ERROR:目录 "!ARG_RUNDIR!" 不存在或无法访问，运行目录保持不变！
+:scrt_set_dir_done
+if not exist "!home!" md "!home!"
+if not exist "!home!logs" md "!home!logs"
+set "logf=!home!logs\"
+set "logs=!logf!%date_f%.log"
+rem 2. 生成设置文件：未指定的设置项一律设为禁用
+set "s_cc=F"
+set "s_silent=F"
+set "s_auto=F"
+set "s_sfc=F"
+set "s_mrt=F"
+if defined ARG_CC if "!ARG_CC!"=="T" set "s_cc=T"
+if defined ARG_SILENT if "!ARG_SILENT!"=="T" set "s_silent=T"
+if defined ARG_AUTORUN if "!ARG_AUTORUN!"=="T" set "s_auto=T"
+if defined ARG_RECOVERY if "!ARG_RECOVERY!"=="T" set "s_sfc=T"
+if defined ARG_ADVANCE if "!ARG_ADVANCE!"=="T" set "s_mrt=T"
+> "!home!main.set" echo SCRT-main.set:
+>>"!home!main.set" echo cleanmgrset:!s_cc!
+>>"!home!main.set" echo automode:!s_silent!
+>>"!home!main.set" echo startup:!s_auto!
+>>"!home!main.set" echo sfcset:!s_sfc!
+>>"!home!main.set" echo mrtset:!s_mrt!
+rem 3. 自动运行设置与计划任务保持一致
+if not "!s_auto!"=="T" goto :scrt_set_su_off
+if not "!s_silent!"=="T" goto :scrt_set_su_task
+echo start /min "" %SCRT% >"!home!startup.bat"
+echo exit >>"!home!startup.bat"
+schtasks /create /sc ONLOGON /tn "SCRT" /tr "!home!startup.bat" /f >nul
+goto :scrt_set_report
+:scrt_set_su_task
+schtasks /create /sc ONLOGON /tn "SCRT" /tr %SCRT% /f >nul
+goto :scrt_set_report
+:scrt_set_su_off
+schtasks /delete /tn "SCRT" /f >nul 2>nul
+:scrt_set_report
+if not exist "!logs!" echo SCRT-cli-set-log >"!logs!"
+echo. >>"!logs!"
+echo [%date% %time%]set by command line: >>"!logs!"
+echo cleanmgrset=!s_cc! >>"!logs!"
+echo automode=!s_silent! >>"!logs!"
+echo startup=!s_auto! >>"!logs!"
+echo sfcset=!s_sfc! >>"!logs!"
+echo mrtset=!s_mrt! >>"!logs!"
+echo home=!home! >>"!logs!"
+echo.
+echo 设置结果：
+echo   运行目录       ：!home!
+echo   清理配置       ：!s_cc!
+echo   静默模式       ：!s_silent!
+echo   自动运行       ：!s_auto!
+echo   恢复模式       ：!s_sfc!
+echo   增强模式(mrt)  ：!s_mrt!
+echo.
+echo 设置已应用，程序退出。
+endlocal
+exit /b 0
+rem 初始化（--start）
+:scrt_start
+set "st_start=%time%"
+echo ECHO:正在初始化SCRT运行环境……
+echo [%date% %time%]initialization begin >>"%logs%"
+echo [%date% %time%]start time=%st_start% >>"%logs%"
+if exist "!home!" goto :scrt_start_home_ok
+md "!home!"
+if errorlevel 1 goto :scrt_start_home_err
+echo [%date% %time%]created directory:!home! >>"%logs%"
+goto :scrt_start_logs
+:scrt_start_home_ok
+echo [%date% %time%]directory already exists:!home! >>"%logs%"
+:scrt_start_logs
+if exist "!home!logs\" goto :scrt_start_logs_ok
+md "!home!logs\"
+echo [%date% %time%]created directory:!home!logs\ >>"%logs%"
+goto :scrt_start_uns
+:scrt_start_logs_ok
+echo [%date% %time%]directory already exists:!home!logs\ >>"%logs%"
+:scrt_start_uns
+if exist "!uns!" goto :scrt_start_uns_ok
+call :gen_uns
+echo [%date% %time%]created file:!uns! >>"%logs%"
+goto :scrt_start_settings
+:scrt_start_uns_ok
+echo [%date% %time%]file already exists:!uns! >>"%logs%"
+:scrt_start_settings
+if exist "%set%" goto :scrt_start_settings_ok
+rem 设置文件不存在时创建空白设置文件
+echo SCRT-main.set: >"%set%"
+echo cleanmgrset:F >>"%set%"
+echo automode:F >>"%set%"
+echo startup:F >>"%set%"
+echo sfcset:F >>"%set%"
+echo mrtset:F >>"%set%"
+echo [%date% %time%]created file:%set% >>"%logs%"
+goto :scrt_start_end
+:scrt_start_settings_ok
+echo [%date% %time%]file already exists:%set% >>"%logs%"
+:scrt_start_end
+set "st_end=%time%"
+echo [%date% %time%]initialization end >>"%logs%"
+echo [%date% %time%]end time=!st_end! >>"%logs%"
+echo.
+echo 初始化完成！
+echo 运行目录：!home!
+echo 日志文件：%logs%
+endlocal
+exit /b 0
+:scrt_start_home_err
+echo ERROR:无法创建运行目录 "!home!"！
+echo [%date% %time%]ERROR:create directory failed:!home! >>"%logs%"
+endlocal
+exit /b 1
+rem 卸载（--uninstall）
+:scrt_uninstall
+echo ECHO:正在部署卸载程序……
+set "uns=!home!uninstall.bat"
+call :gen_uns
+if not exist "!home!uninstall.bat" goto :scrt_uninstall_err
+echo [%date% %time%]uninstall.bat deployed:!home!uninstall.bat >>"%logs%"
+echo [%date% %time%]uninstall.bat begin >>"%logs%"
+echo 卸载程序已部署：!home!uninstall.bat
+echo 正在执行卸载程序……
+start "" "!home!uninstall.bat"
+endlocal
+exit /b 0
+:scrt_uninstall_err
+echo ERROR:卸载程序部署失败！
+echo [%date% %time%]uninstall.bat deploy failed >>"%logs%"
+endlocal
+exit /b 1
+rem 生成安全重置（卸载）工具
+:gen_uns
+echo @echo off >"%uns%"
+echo color 0A^&^mode con COLS=120 LINES=50 >>"%uns%"
+echo title SCRT安全重置程序 >>"%uns%"
+echo echo SCRT安全重置程序[版本 3.0] >>"%uns%"
+echo echo 欢迎使用SCRT安全重置程序！ >>"%uns%"
+echo echo 继续重置请按任意键（退出请关闭当前窗口） >>"%uns%"
+echo pause >>"%uns%"
+echo schtasks /delete /tn "SCRT" /f >>"%uns%"
+echo echo @echo off ^>"%%temp%%\unstc.bat" >>"%uns%"
+echo echo cd %systemdrive%\Windows ^>^>"%%temp%%\unstc.bat" >>"%uns%"
+echo echo rd /s /q "%home%" ^>^>"%%temp%%\unstc.bat" >>"%uns%"
+echo reg delete HKLM\SOFTWARE\SCRT\ >>"%uns%"
+echo echo exit ^>^>"%%temp%%\unstc.bat" >>"%uns%"
+echo start %%temp%%\unstc.bat >>"%uns%"
+echo exit >>"%uns%"
+goto :eof
+:scrt_main_begin
+color 0A&&mode con COLS=120 LINES=50
 echo 制作者：林先生
-echo 系统清理诊断程序[版本 8.5.2.4 正式版]
+echo 系统清理诊断程序[版本 8.6.0.0 正式版]
 echo 制作者：林先生。制作团队：Shanghai Mumu Personal Studio（上海木木个人工作室）。保留所有权利。
 echo THIS APPLICATION IS MADE BY SHANGHAI MUMU PERSONAL STUDIO
 echo 本文件已开源，使用GNU通用开源许可证第三版，请访问https://github.com/ShanghaiMumuPersonalStudio/SCRT/！
 echo ECHO:初始化中……
 echo ECHO:设置中……
 echo ECHO:正在设置基础变量……
-set d=%~s0
-set v=8.5.2.4 正式版
+set d=%self_path%
+set v=8.6.0.0 正式版
 set name=系统清理诊断程序
-set fname=%~n0%
-set type=%~x0
+set fname=%self_name%
+set type=%self_ext%
 set date_f=%date:/=%_%time::=%
 set date_f=%date_f:.=%
 set SCRT="%cd%%fname%%type%"
 for /f "tokens=2,* delims=	 " %%a in ('reg query "HKLM\SOFTWARE\SCRT" /v "home" 2^>nul') do (
     set "home=%%b"
 )
+if defined home if not "!home:~-1!"=="\" set "home=!home!\"
 if defined home (
 	echo ECHO:已找到SCRT\home注册表项，正在检查有效性！
 	if exist "%home%" (
 		pushd "%home%" 2>nul
-    		if %errorLevel% equ 0 (
+    		if !errorLevel! equ 0 (
         		popd
 			echo ECHO:注册表信息有效，正在设置变量
 			set logf=%home%logs\
@@ -111,21 +570,7 @@ echo ECHO:设置自动模式中……
 echo ECHO:设置自动模式完成！
 echo ECHO:设置完成！
 echo ECHO:创建卸载程序中……
-echo @echo off >"%uns%"
-echo color 0A^&^mode con COLS=120 LINES=50 >>"%uns%"
-echo title SCRT安全重置程序 >>"%uns%"
-echo echo SCRT安全重置程序[版本 3.0] >>"%uns%"
-echo echo 欢迎使用SCRT安全重置程序！ >>"%uns%"
-echo echo 继续重置请按任意键（退出请关闭当前窗口） >>"%uns%"
-echo pause >>"%uns%"
-echo schtasks /delete /tn "SCRT" /f >>"%uns%"
-echo echo @echo off ^>"%%temp%%\unstc.bat" >>"%uns%"
-echo echo cd %systemdrive%\Windows ^>^>"%%temp%%\unstc.bat" >>"%uns%"
-echo echo rd /s /q "%home%" ^>^>"%%temp%%\unstc.bat" >>"%uns%"
-echo reg delete HKLM\SOFTWARE\SCRT\ >>"%uns%"
-echo echo exit ^>^>"%%temp%%\unstc.bat" >>"%uns%"
-echo start %%temp%%\unstc.bat >>"%uns%"
-echo exit >>"%uns%"
+call :gen_uns
 echo ECHO:创建完成！
 echo.
 echo ECHO:正在对日志文件进行检查
@@ -158,6 +603,8 @@ echo.
 echo runbegin >>"%logs%"
 echo ---------------------------------------------------------------------------------------------------- >>"%logs%"
 echo logbegin: >>"%logs%"
+rem 命令行入口
+if "!CLI_MODE!"=="T" goto :scrt_cli_dispatch
 title 系统清理诊断程序[版本 %v%]
 if !errorlevel! == 1 (
 	set ierr=T
@@ -171,7 +618,7 @@ cls&&title %name%
 echo.
 cls&&title 系统清理诊断程序[版本 %v%]
 echo ---------------------------------------------------------开源说明------------------------------------------------------
-echo 系统清理诊断程序[版本 8.5.2.4 正式版] 
+echo 系统清理诊断程序[版本 8.6.0.0 正式版] 
 echo.
 echo 本程序使用GNU通用开源许可证第三版
 echo.
@@ -185,7 +632,7 @@ if %auto% == F (
 )
 cls&&title 系统清理诊断程序[版本 %v%]
 echo -----------------------------------------------------------说明--------------------------------------------------------
-echo 系统清理诊断程序[版本 8.5.2.4 正式版] 
+echo 系统清理诊断程序[版本 8.6.0.0 正式版] 
 echo 制作者：林先生。制作团队：Shanghai Mumu Personal Studio（上海木木个人工作室）。保留所有权利。
 echo 本说明林先生（制作者）保留其所有解释权。
 echo 本说明说明了所有可能存在纠纷或刑事的任何问题。
@@ -287,7 +734,7 @@ if not exist "%set%" (
 		echo [%date% %time%]home_dir set >>"%logs%"
 		echo SCRT-main.set: >"%set%"
 		echo.
-		set /p ip=您想要设置清理目录吗（将配置在配置5）？（y/n）:
+		set /p ip=您想要设置清理配置吗（将配置在配置5）？（y/n）:
 		if "!ip!"=="y" (
 			echo 请您在弹出的新窗口中选中要清理的所有文件！
 			cleanmgr /sageset:5
@@ -418,6 +865,20 @@ if not exist "%set%" (
 	echo [!date! !time!]mrt set >>"%logs%"
 	echo 增强模式已设置
 )
+rem 单次运行模式覆盖（--silent/--recovery/--advance）
+if not defined ARG_SILENT goto :ovr_mode2
+if "!ARG_SILENT!"=="on" set auto=T
+:ovr_mode2
+if not defined ARG_RECOVERY goto :ovr_mode3
+if "!ARG_RECOVERY!"=="on" set sfcs=T
+:ovr_mode3
+if not defined ARG_ADVANCE goto :ovr_mode4
+if "!ARG_ADVANCE!"=="on" set sfcs=T
+if "!ARG_ADVANCE!"=="on" set mrts=T
+:ovr_mode4
+rem 运行部分：网络连通性测试
+:scrt_run_parts
+if "!SKIP_NET!"=="T" goto :scrt_after_net
 echo.
 color 0A&&mode con COLS=120 LINES=50
 %cls%
@@ -451,6 +912,9 @@ if !errorlevel! == 1 (
 echo. >>"%logs%"
 echo network-ping end >>"%logs%"
 echo. >>"%logs%"
+rem 运行部分：清理
+:scrt_after_net
+if "!SKIP_CLEAN!"=="T" goto :scrt_after_clean
 %cls%&&echo 正在清理电脑垃圾文件……
 echo.
 echo 正在启动cleanmgr……
@@ -488,6 +952,9 @@ echo 清理完成！
 if %auto% == F (
 	TIMEOUT /t 2
 )
+rem 运行部分：修复
+:scrt_after_clean
+if "!SKIP_REPAIR!"=="T" goto :scrt_after_repair
 %cls%&&echo 开始后台修复系统文件！
 echo @echo off >"%SFCD%"
 echo color 0A^&^mode con COLS=120 LINES=50 >>"%SFCD%"
@@ -517,6 +984,7 @@ if %sfcs% == T (
 		TIMEOUT /t 5
 	)
 )
+:scrt_after_repair
 set end=%time%
 echo ECHO:结束计时！
 echo ECHO:正在计算时间……
@@ -581,11 +1049,11 @@ if %auto% == F (
 )
 echo ECHO:正在退出……
 endlocal
-exit
+exit /b 0
 rem 本文件已经开源，使用GNU通用开源许可证第三版，请访问https://github.com/ShanghaiMumuPersonalStudio/SCRT/！
 rem 本文件开源！
 rem 备用代码信息begin
 rem 制作者：林先生。制作团队：Shanghai Mumu Personal Studio（上海木木工作室）。保留所有权利。
-rem 系统清理诊断程序[版本 8.5.2.4 正式版]
+rem 系统清理诊断程序[版本 8.6.0.0 正式版]
 rem 工作室内部版本号：8524
 rem 备用代码信息end
